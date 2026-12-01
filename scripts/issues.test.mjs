@@ -79,7 +79,7 @@ test('解決で完了する課題は、確認結果を必須とする', () => {
 
 test('重複・対応しないで完了する課題は、確認結果ではなく理由の記録を必須とする', () => {
   const dropped = fixture(1, closedAs('not_planned'));
-  assert.equal(parse(text(dropped, { action: '受入ケースと重複するため取り下げる。', result: '未実施。' }), 'test').status, 'closed');
+  assert.equal(parse(text(dropped, { action: '方針の変更により対応しない。', result: '未実施。' }), 'test').status, 'closed');
   assert.throws(() => parse(text(dropped, { action: '未着手。', result: '未実施。' }), 'test'), /判断・対応内容/);
   const resolved = fixture(1, closedAs('resolved'));
   assert.throws(() => parse(text(resolved, { action: '未着手。' }), 'test'), /判断・対応内容/);
