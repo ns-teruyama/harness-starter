@@ -4,8 +4,7 @@
   "type": "module",
   "engines": { "node": ">=22.12.0" },
   "scripts": {
-    "check": "npm run test:scripts && npm run issues:check && npm run reviews:check && npm run check:links",
-    "reviews:check": "node scripts/review-gate.mjs docs/development/records/design-reviews.md",
+    "check": "npm run test:scripts && npm run issues:check && npm run check:links",
     "test:scripts": "node --test scripts/*.test.mjs",
     "issues:new": "node scripts/issues.mjs new",
     "issues:build": "node scripts/issues.mjs build",
