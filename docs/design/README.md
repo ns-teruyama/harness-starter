@@ -9,6 +9,6 @@
 分けた文書は、ここへ読む順に並べる。
 書く範囲と、文書の間の参照の向きは、[設計と修正の原則](../development/principles.md) に定める。
 
-- [責務と依存方向](architecture.md)
+- [アーキテクチャ](architecture.md)
 
 方針の合意範囲と採用理由は [ADR](../adr/README.md) にある。
