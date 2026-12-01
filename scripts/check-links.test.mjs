@@ -151,6 +151,22 @@ test('濁点を分けた形（NFD）で保存されたファイル名へのリ�
   assert.deepEqual(targets(checkLinks(root)), ['ファイルが存在しません: データ/無い.md']);
 });
 
+test('指定したディレクトリで、入口以外の文書どうしの相互リンクを報告する', t => {
+  const root = repo(t, {
+    'docs/design/a.md': '[b](b.md) [b](b.md#b) [c](c.md) [r](README.md)\n',
+    'docs/design/b.md': '# b\n\n[a](a.md)\n',
+    'docs/design/c.md': '# c\n',
+    'docs/design/README.md': '[a](a.md)\n',
+    'docs/x.md': '[y](y.md)\n',
+    'docs/y.md': '[x](x.md)\n',
+  });
+  assert.deepEqual(checkLinks(root), []);
+  assert.deepEqual(checkLinks(root, { oneWay: ['docs/design/'] }), [
+    { file: 'docs/design/a.md', line: 1, reason: '相互にリンクしています', target: 'b.md' },
+    { file: 'docs/design/b.md', line: 3, reason: '相互にリンクしています', target: 'a.md' },
+  ]);
+});
+
 test('画像と空の宛先を判定する', t => {
   const root = repo(t, { 'a.md': '![i](img/none.png) [e]()\n' });
   assert.deepEqual(targets(checkLinks(root)), ['ファイルが存在しません: img/none.png', '宛先が空です: ']);

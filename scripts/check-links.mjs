@@ -1,5 +1,5 @@
 // Markdown の相対リンクと見出しアンカーを検証する。Node.js の標準機能だけを使う。
-// 使い方: node scripts/check-links.mjs [root] [--exclude <path>]...
+// 使い方: node scripts/check-links.mjs [root] [--exclude <path>]... [--one-way <dir>]...
 // root はリポジトリのルート（既定はカレントディレクトリ）。root の外を指すリンクは問題として報告する。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -211,10 +211,18 @@ function resolveExactly(root, rel, cache) {
   return actual.join('/');
 }
 
+// 入口の文書（README・索引）は定義を持たないので、相互リンクの検査から除く。
+const isEntry = f => /^(readme|index)\.md$/i.test(path.posix.basename(f));
+
 // root 配下の Markdown を全件検査し、壊れたリンクを返す。
+// options.oneWay に指定したディレクトリでは、入口以外の文書どうしの相互リンクも報告する。
 export function checkLinks(root, options = {}) {
   root = path.resolve(root);
-  const exclude = [...(options.exclude ?? []).map(x => toPosix(x).replace(/^\.\/|\/+$/g, ''))];
+  const clean = x => toPosix(x).replace(/^\.\/|\/+$/g, '');
+  const exclude = (options.exclude ?? []).map(clean);
+  const oneWay = (options.oneWay ?? []).map(clean);
+  const isOneWay = f => f.toLowerCase().endsWith('.md') && !isEntry(f) && oneWay.some(d => f.startsWith(`${d}/`));
+  const firstLinks = new Map(); // 「リンク元 → リンク先」ごとの、最初のリンク
   const files = markdownFiles(root, exclude);
   const scans = new Map(files.map(f => [f, scanMarkdown(fs.readFileSync(path.join(root, f), 'utf8'))]));
   const cache = new Map();
@@ -247,7 +255,13 @@ export function checkLinks(root, options = {}) {
         }
       }
       if (anchor && rel.toLowerCase().endsWith('.md') && !anchorsOf(rel).has(anchor)) report('見出しが存在しません');
+      const key = `${file}\0${rel}`;
+      if (rel !== file && isOneWay(file) && isOneWay(rel) && !firstLinks.has(key)) firstLinks.set(key, { file, line, target });
     }
+  }
+  for (const [key, link] of firstLinks) {
+    const [from, to] = key.split('\0');
+    if (firstLinks.has(`${to}\0${from}`)) problems.push({ ...link, reason: '相互にリンクしています' });
   }
   checkLinks.lastStats = { files: files.length, links: count };
   return problems;
@@ -256,13 +270,15 @@ export function checkLinks(root, options = {}) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const exclude = [];
+  const oneWay = [];
   let root = '.';
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--exclude') exclude.push(args[++i]);
+    else if (args[i] === '--one-way') oneWay.push(args[++i]);
     else root = args[i];
   }
   try {
-    const problems = checkLinks(root, { exclude });
+    const problems = checkLinks(root, { exclude, oneWay });
     for (const p of problems) console.error(`${p.file}:${p.line}: ${p.reason}: ${p.target}`);
     const { files, links } = checkLinks.lastStats;
     if (problems.length) {

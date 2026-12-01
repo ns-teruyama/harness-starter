@@ -9,6 +9,6 @@
     "issues:new": "node scripts/issues.mjs new",
     "issues:build": "node scripts/issues.mjs build",
     "issues:check": "node scripts/issues.mjs check",
-    "check:links": "node scripts/check-links.mjs"
+    "check:links": "node scripts/check-links.mjs --one-way docs/design"
   }
 }
