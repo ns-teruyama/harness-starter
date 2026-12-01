@@ -16,7 +16,6 @@
 | どのような仕組みで実現するのか | 設計文書。題材に合わせて分け、分けた文書ごとにこの表へ行を足す | `docs/design/` |
 | どんな技術と層で作るのか | [責務と依存方向](../design/architecture.md) | `docs/design/` |
 | どう進めるのか | [開発計画](plan.md)、[設計と修正の原則](principles.md)、この文書 | `docs/development/` |
-| どう確かめるのか | [検証方針](verification-strategy.md) | `docs/development/` |
 | 何が未決で、何を確かめたのか | [開発課題](issue-management.md)、記録 | `docs/development/issues/`、`docs/development/records/` |
 
 総合の入口は、リポジトリルートの README とする。
@@ -42,7 +41,7 @@ ADR も作業報告の追記先にしない。
 
 製品が実行時に残す履歴と、互換性・移行の規則は、経緯ではなく仕様として書く。
 
-提案・合意・未決を区別し、検査で確かめた範囲は [検証方針](verification-strategy.md#確かめる保証の区別) の区分で書く。
+提案・合意・未決を区別し、検査で確かめた範囲は、設計と修正の原則の [確かめる保証の区別](principles.md#確かめる保証の区別) で書く。
 外部の製品の公開仕様、このプロジェクトの採用案、実際に確かめたことを、同じ確度で書かない。
 図・表・例に、本文にない仕様や未合意の判断を持ち込まない。
 
