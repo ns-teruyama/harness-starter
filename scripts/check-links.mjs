@@ -93,7 +93,7 @@ function stripInline(line) {
 }
 
 // 1文書から、検査するリンクと、リンク先として使える ID を取り出す。
-export function scanMarkdown(text) {
+function scanMarkdown(text) {
   const lines = stripBom(text).replace(/\r\n?/g, '\n').split('\n');
   const links = [];
   const anchors = new Set();
@@ -211,12 +211,17 @@ function resolveExactly(root, rel, cache) {
   return actual.join('/');
 }
 
-// 入口の文書（README・索引）は定義を持たないので、相互リンクの検査から除く。
+// 入口の文書（README・索引）は定義を持たないので、循環の検査から除く。
 const isEntry = f => /^(readme|index)\.md$/i.test(path.posix.basename(f));
 
 // root 配下の Markdown を全件検査し、壊れたリンクを返す。
-// options.oneWay に指定したディレクトリでは、入口以外の文書どうしの相互リンクも報告する。
+// options.oneWay に指定したディレクトリでは、入口以外の文書どうしの循環するリンクも報告する。
 export function checkLinks(root, options = {}) {
+  return run(root, options).problems;
+}
+
+// 検査の本体。問題の一覧と、調べたファイル数・リンク数を返す。
+function run(root, options) {
   root = path.resolve(root);
   const clean = x => toPosix(x).replace(/^\.\/|\/+$/g, '');
   const exclude = (options.exclude ?? []).map(clean);
@@ -259,12 +264,28 @@ export function checkLinks(root, options = {}) {
       if (rel !== file && isOneWay(file) && isOneWay(rel) && !firstLinks.has(key)) firstLinks.set(key, { file, line, target });
     }
   }
+  // リンク先からリンク元へ戻れるリンクは、循環の一部である。
+  const next = new Map();
+  for (const key of firstLinks.keys()) {
+    const [from, to] = key.split('\0');
+    next.set(from, [...(next.get(from) ?? []), to]);
+  }
+  const reaches = (start, goal) => {
+    const seen = new Set([start]);
+    const queue = [start];
+    while (queue.length) {
+      for (const node of next.get(queue.shift()) ?? []) {
+        if (node === goal) return true;
+        if (!seen.has(node)) { seen.add(node); queue.push(node); }
+      }
+    }
+    return false;
+  };
   for (const [key, link] of firstLinks) {
     const [from, to] = key.split('\0');
-    if (firstLinks.has(`${to}\0${from}`)) problems.push({ ...link, reason: '相互にリンクしています' });
+    if (reaches(to, from)) problems.push({ ...link, reason: '循環してリンクしています' });
   }
-  checkLinks.lastStats = { files: files.length, links: count };
-  return problems;
+  return { problems, files: files.length, links: count };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -272,15 +293,18 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const exclude = [];
   const oneWay = [];
   let root = '.';
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--exclude') exclude.push(args[++i]);
-    else if (args[i] === '--one-way') oneWay.push(args[++i]);
-    else root = args[i];
-  }
   try {
-    const problems = checkLinks(root, { exclude, oneWay });
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i];
+      if (arg === '--exclude' || arg === '--one-way') {
+        const value = args[++i];
+        if (value === undefined) throw new Error(`${arg} には値が必要です`);
+        (arg === '--exclude' ? exclude : oneWay).push(value);
+      } else if (arg.startsWith('--')) throw new Error(`不明なオプション: ${arg}`);
+      else root = arg;
+    }
+    const { problems, files, links } = run(root, { exclude, oneWay });
     for (const p of problems) console.error(`${p.file}:${p.line}: ${p.reason}: ${p.target}`);
-    const { files, links } = checkLinks.lastStats;
     if (problems.length) {
       console.error(`リンク検証: ${files}ファイル、${links}件、問題${problems.length}件`);
       process.exitCode = 1;

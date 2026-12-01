@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { slug, createSlugger, headingText, checkLinks } from './check-links.mjs';
 const BOM = String.fromCharCode(0xfeff);
 
@@ -22,7 +23,7 @@ const targets = result => result.map(r => `${r.reason}: ${r.target}`);
 
 test('slugは日本語と英数字を保ち記号を除く', () => {
   assert.equal(slug('設計全体レビューの手順と終了条件'), '設計全体レビューの手順と終了条件');
-  assert.equal(slug('DEC-043: 方針（案）'), 'dec-043-方針案');
+  assert.equal(slug('ADR-0043: 方針（案）'), 'adr-0043-方針案');
   assert.equal(slug('A & B'), 'a--b');
   assert.equal(slug('全角　空白'), '全角空白');
 });
@@ -151,7 +152,7 @@ test('濁点を分けた形（NFD）で保存されたファイル名へのリ�
   assert.deepEqual(targets(checkLinks(root)), ['ファイルが存在しません: データ/無い.md']);
 });
 
-test('指定したディレクトリで、入口以外の文書どうしの相互リンクを報告する', t => {
+test('指定したディレクトリで、入口以外の文書どうしの循環するリンクを報告する', t => {
   const root = repo(t, {
     'docs/design/a.md': '[b](b.md) [b](b.md#b) [c](c.md) [r](README.md)\n',
     'docs/design/b.md': '# b\n\n[a](a.md)\n',
@@ -162,9 +163,29 @@ test('指定したディレクトリで、入口以外の文書どうしの相�
   });
   assert.deepEqual(checkLinks(root), []);
   assert.deepEqual(checkLinks(root, { oneWay: ['docs/design/'] }), [
-    { file: 'docs/design/a.md', line: 1, reason: '相互にリンクしています', target: 'b.md' },
-    { file: 'docs/design/b.md', line: 3, reason: '相互にリンクしています', target: 'a.md' },
+    { file: 'docs/design/a.md', line: 1, reason: '循環してリンクしています', target: 'b.md' },
+    { file: 'docs/design/b.md', line: 3, reason: '循環してリンクしています', target: 'a.md' },
   ]);
+});
+
+test('三つ以上の文書をたどって戻る循環も報告し、一方向のリンクは報告しない', t => {
+  const root = repo(t, {
+    'docs/design/a.md': '[b](b.md) [d](d.md)\n',
+    'docs/design/b.md': '[c](c.md)\n',
+    'docs/design/c.md': '[a](a.md) [d](d.md)\n',
+    'docs/design/d.md': '',
+  });
+  assert.deepEqual(checkLinks(root, { oneWay: ['docs/design'] }).map(r => `${r.file} → ${r.target}`),
+    ['docs/design/a.md → b.md', 'docs/design/b.md → c.md', 'docs/design/c.md → a.md']);
+});
+
+test('オプションの値がないときと、不明なオプションは、理由を示して失敗する', () => {
+  const script = fileURLToPath(new URL('./check-links.mjs', import.meta.url));
+  for (const [args, message] of [[['--exclude'], /--exclude には値が必要です/], [['--bogus'], /不明なオプション: --bogus/]]) {
+    const result = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, message);
+  }
 });
 
 test('画像と空の宛先を判定する', t => {

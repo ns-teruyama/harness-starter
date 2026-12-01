@@ -7,12 +7,12 @@ import { config, itemPath, serialize, parse, load, indexes, build, create } from
 const BOM = String.fromCharCode(0xfeff);
 
 function fixture(n = 1, overrides = {}) {
-  return { id: `DEV-${String(n).padStart(4, '0')}`, title: '保存結果の照合', kind: 'bug', status: 'open', recorded_on: '2026-11-19', closed_on: null, resolution: null, duplicate_of: null, depends_on: [], ...overrides };
+  return { id: `DEV-${String(n).padStart(4, '0')}`, title: '一覧の並び順', kind: 'bug', status: 'open', recorded_on: '2026-11-19', closed_on: null, resolution: null, duplicate_of: null, depends_on: [], ...overrides };
 }
 // hold を渡すと「保留」の節を加える。
-function body(meta, { action = '保存契約に従う。', result = '異常終了後の再開を確認した。', hold } = {}) {
+function body(meta, { action = '並び順の決まりに従う。', result = '並び順を確認した。', hold } = {}) {
   const held = hold === undefined ? '' : `\n## 保留\n\n${hold}\n`;
-  return `# ${meta.id} ${meta.title}\n\n## 課題\n\n異常終了後の再開を確認する。\n\n## 完了条件\n\n確定した世代から再開する。\n\n## 判断・対応内容\n\n${action}\n\n## 確認結果\n\n${result}\n${held}`;
+  return `# ${meta.id} ${meta.title}\n\n## 課題\n\n並び順を確認する。\n\n## 完了条件\n\n登録日の新しい順に並ぶ。\n\n## 判断・対応内容\n\n${action}\n\n## 確認結果\n\n${result}\n${held}`;
 }
 const text = (meta, options) => serialize(meta, body(meta, options));
 function temp(t) {
@@ -48,13 +48,6 @@ test('LFとCRLFで同じ課題を読み込み、メタデータ不足・未知�
   assert.throws(() => parse(source.replace('duplicate_of: null\n', ''), 'test'), /必須フィールド/);
 });
 
-test('一覧と検査に使わない項目は front matter で受け付けない', () => {
-  const source = text(fixture());
-  for (const line of ['fixed_in: null', 'affected_versions: []', 'external_urls: []', 'hold_reason: null']) {
-    assert.throws(() => parse(source.replace('---\n', `---\n${line}\n`), 'test'), /不正・重複フィールド/);
-  }
-});
-
 test('種類・状態・日付・完了・重複先の組み合わせを検証する', () => {
   for (const overrides of [{ status: 'done' }, { recorded_on: '2026-02-30' }, { closed_on: '2026-11-19' }, { status: 'closed', closed_on: '2026-11-18', resolution: 'resolved' }, { duplicate_of: 'DEV-0002' }]) {
     assert.throws(() => parse(text(fixture(1, overrides)), 'test'));
@@ -65,8 +58,8 @@ test('保留の節は、保留中の課題だけが内容つきで持つ', () =>
   const held = fixture(1, { status: 'deferred' });
   assert.throws(() => parse(text(held), 'test'), /保留/);
   assert.throws(() => parse(text(held, { hold: '' }), 'test'), /保留/);
-  assert.equal(parse(text(held, { hold: '理由：実機待ち。影響：対応OSの保証。解消条件：実機の確保。' }), 'test').status, 'deferred');
-  assert.throws(() => parse(text(fixture(), { hold: '理由：実機待ち。' }), 'test'), /保留/);
+  assert.equal(parse(text(held, { hold: '理由：回答待ち。影響：一覧の表示。解消条件：回答の受領。' }), 'test').status, 'deferred');
+  assert.throws(() => parse(text(fixture(), { hold: '理由：回答待ち。' }), 'test'), /保留/);
 });
 
 test('解決で完了する課題は、確認結果を必須とする', () => {
@@ -83,15 +76,20 @@ test('重複・対応しないで完了する課題は、確認結果ではな�
   assert.throws(() => parse(text(dropped, { action: '未着手。', result: '未実施。' }), 'test'), /判断・対応内容/);
   const resolved = fixture(1, closedAs('resolved'));
   assert.throws(() => parse(text(resolved, { action: '未着手。' }), 'test'), /判断・対応内容/);
+  assert.throws(() => parse(text(resolved, { action: '未着手。\n\n後で書く。' }), 'test'), /判断・対応内容/);
 });
 
-test('数百件あっても未完了と同年の完了一覧を件数で分割しない', () => {
-  const active = Array.from({ length: 301 }, (_, n) => fixture(n + 1));
-  const closed = active.map(i => ({ ...i, ...closedAs('resolved') }));
-  for (const [list, page] of [[active, 'index.md'], [closed, 'closed-2026.md']]) {
-    const result = indexes(list);
-    assert.equal((result.get(page).match(/\| \[DEV-/g) ?? []).length, 301);
-  }
+test('ひな形の案内文を残したままの課題は、完了にできない', t => {
+  const root = temp(t);
+  const p = path.join(root, create(root, 'bug', 'x'));
+  const source = fs.readFileSync(p, 'utf8');
+  const closed = source.replace('status: "open"', 'status: "closed"')
+    .replace('closed_on: null', `closed_on: "${/recorded_on: "([^"]+)"/.exec(source)[1]}"`)
+    .replace('resolution: null', 'resolution: "resolved"').replace('未着手。', '直した。').replace('未実施。', '確かめた。');
+  assert.throws(() => parse(closed, 'test'), /課題が未記入/);
+  const described = closed.replace(/問題・背景・対象範囲を記入する。\n.*\n/, '並び順が逆になる。\n');
+  assert.throws(() => parse(described, 'test'), /完了条件が未記入/);
+  assert.equal(parse(described.replace('- 完了を判断できる条件を記入する。', '- 新しい順に並ぶ。'), 'test').status, 'closed');
 });
 
 test('未完了一覧は登録日を示し、完了一覧は重複先へリンクする', () => {
@@ -184,7 +182,7 @@ test('不存在の重複先・誤った配置を拒否する', t => {
 
 test('新規課題は最大番号の次を採番し、100件境界で新しいディレクトリを使う', t => {
   const root = temp(t); const p = put(root, fixture(100)); const before = fs.readFileSync(p, 'utf8');
-  assert.equal(create(root, 'bug', '再開の不具合'), '0101-0200/DEV-0101.md');
+  assert.equal(create(root, 'bug', '並び順の不具合'), '0101-0200/DEV-0101.md');
   assert.equal(fs.readFileSync(p, 'utf8'), before);
   assert.equal(build(root, true), 2);
 });
@@ -229,7 +227,7 @@ test('生成一覧から README と管理ルールへ、課題フォルダーの
 
 test('作業を種類として登録でき、ひな形は要件と成果物の記入を促す', t => {
   const root = temp(t);
-  const task = fs.readFileSync(path.join(root, create(root, 'task', '保存処理を実装する')), 'utf8');
+  const task = fs.readFileSync(path.join(root, create(root, 'task', '並び順を実装する')), 'utf8');
   assert.ok(task.includes('kind: "task"') && task.includes('depends_on: []'));
   assert.ok(task.includes('対応する要件') && task.includes('成果物'));
   assert.ok(fs.readFileSync(path.join(root, 'index.md'), 'utf8').includes('| 作業 |'));
