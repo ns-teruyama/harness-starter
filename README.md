@@ -33,7 +33,7 @@ AI エージェントと一緒に、設計から先に進めるソフトウェ�
 
 - [ ] `package.json` の `name` と、この README の題名・説明。テンプレート向けの節（「入っているもの」「始め方」）は削除
 - [ ] [全体像](docs/overview.md)：目的・対象と境界・主要な概念。当てはまらない節は削除
-- [ ] [責務と依存方向](docs/design/architecture.md)：クリーンアーキテクチャはテンプレートの既定。採否は機構設計（R1）で見直す
+- [ ] [責務と依存方向](docs/design/architecture.md)：層と依存方向、採用構成。機構設計（R1）で決めて書く
 - [ ] [検証方針](docs/development/verification-strategy.md)：「外部依存の扱い」の表
 - [ ] [要件と受入条件](docs/requirements/catalog.md)：最初の要件
 - [ ] [開発計画](docs/development/plan.md)：段階の調整（R4 以降の追加など）
