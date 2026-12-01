@@ -38,7 +38,7 @@
 
 設計・運用: [設計文書の名前](../design/設計文書.md)
 
-検証: ケースID（[検証の索引](../development/verification/README.md)）
+検証: 確かめる試験の場所
 ```
 
 ## 非機能要件
