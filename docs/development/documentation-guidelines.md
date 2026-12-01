@@ -13,9 +13,7 @@
 | 何を作るのか、誰が使うのか | [全体像](../overview.md) | `docs/overview.md` |
 | 何を満たすのか | [要件と受入条件](../requirements/catalog.md) | `docs/requirements/` |
 | なぜそう決めたのか | [ADR](../adr/README.md) | `docs/adr/` |
-| 製品の利用者から見て、どう動くのか | 製品の利用者の操作と期待結果 | `docs/design/` |
-| 中では、どんな決まりで動くのか | 中核 | `docs/design/` |
-| どの機構が、何を受け持つのか | 機構の分担 | `docs/design/` |
+| どのような仕組みで実現するのか | 設計文書。題材に合わせて分け、分けた文書ごとにこの表へ行を足す | `docs/design/` |
 | どんな技術と層で作るのか | [責務と依存方向](../design/architecture.md) | `docs/design/` |
 | どう進めるのか | [開発計画](plan.md)、[設計と修正の原則](principles.md)、この文書 | `docs/development/` |
 | どう確かめるのか | [検証方針](verification-strategy.md) | `docs/development/` |
