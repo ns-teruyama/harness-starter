@@ -10,7 +10,8 @@ function fixture(n = 1, overrides = {}) {
   return { id: `DEV-${String(n).padStart(4, '0')}`, title: '一覧の並び順', kind: 'bug', status: 'open', recorded_on: '2026-11-19', closed_on: null, resolution: null, duplicate_of: null, depends_on: [], ...overrides };
 }
 // hold を渡すと「保留」の節を加える。
-function body(meta, { action = '並び順の決まりに従う。', result = '並び順を確認した。', hold } = {}) {
+// 未着手の課題は確認結果を持たない。
+function body(meta, { action = '並び順の決まりに従う。', result = meta.status === 'open' ? '未実施。' : '並び順を確認した。', hold } = {}) {
   const held = hold === undefined ? '' : `\n## 保留\n\n${hold}\n`;
   return `# ${meta.id} ${meta.title}\n\n## 課題\n\n並び順を確認する。\n\n## 完了条件\n\n登録日の新しい順に並ぶ。\n\n## 判断・対応内容\n\n${action}\n\n## 確認結果\n\n${result}\n${held}`;
 }
@@ -68,6 +69,11 @@ test('解決で完了する課題は、確認結果を必須とする', () => {
     assert.throws(() => parse(text(closed, { result }), 'test'), /完了根拠/);
   }
   assert.equal(parse(text(closed), 'test').status, 'closed');
+});
+
+test('確認結果を書いた課題は、未着手のままにできない', () => {
+  assert.throws(() => parse(text(fixture(), { result: '試験が通った。' }), 'test'), /未着手/);
+  assert.equal(parse(text(fixture(1, { status: 'in_progress' }), { result: '試験が通った。' }), 'test').status, 'in_progress');
 });
 
 test('重複・対応しないで完了する課題は、確認結果ではなく理由の記録を必須とする', () => {

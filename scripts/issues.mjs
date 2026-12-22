@@ -152,6 +152,8 @@ function checkBody(meta, body, filename) {
     assert(filled('判断・対応内容'), `判断・対応内容がありません: ${filename}`);
     if (meta.resolution === 'resolved') assert(filled('確認結果'), `完了根拠がありません: ${filename}`);
   }
+  // 確認結果を書いたのに未着手のままの課題は、状態の更新漏れとして止める。
+  assert(meta.status !== 'open' || !filled('確認結果'), `確認結果があるのに未着手です: ${filename}`);
 
   // 保留中の課題だけが、保留の節（理由・影響・解消条件）を持つ。
   const hold = section(body, holdSection);
