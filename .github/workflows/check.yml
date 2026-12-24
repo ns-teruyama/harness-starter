@@ -1,0 +1,23 @@
+# 文書・課題・スクリプトの検査。手元の `npm run check` と同じものを実行する。
+name: check
+
+on:
+  push:
+  # ブランチを統合した結果に対して検査する。生成一覧の作り直し漏れは、統合して初めて生じることがある。
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+      - run: npm run check
