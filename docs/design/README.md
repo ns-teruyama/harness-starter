@@ -11,4 +11,4 @@
 
 - [アーキテクチャ](architecture.md)
 
-方針の合意範囲と採用理由は [ADR](../adr/README.md) にある。
+方針の合意範囲と採用理由は [ADR](../adr/index.md) にある。

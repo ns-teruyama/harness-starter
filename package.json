@@ -4,11 +4,13 @@
   "type": "module",
   "engines": { "node": ">=22.12.0" },
   "scripts": {
-    "check": "npm run test:scripts && npm run issues:check && npm run check:links",
+    "check": "npm run test:scripts && npm run issues:check && npm run lists:check && npm run check:links",
     "test:scripts": "node --test scripts/*.test.mjs",
     "issues:new": "node scripts/issues.mjs new",
     "issues:build": "node scripts/issues.mjs build",
     "issues:check": "node scripts/issues.mjs check",
+    "lists:build": "node scripts/lists.mjs build",
+    "lists:check": "node scripts/lists.mjs check",
     "check:links": "node scripts/check-links.mjs --one-way docs/design"
   }
 }
