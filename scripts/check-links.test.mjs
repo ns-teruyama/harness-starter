@@ -115,11 +115,6 @@ test('CRLFでもLFと同じ結果になる', t => {
   assert.deepEqual(lf, [{ file: 'a.md', line: 7, reason: 'ファイルが存在しません', target: 'n2.md' }]);
 });
 
-test('除外パスを走査しない', t => {
-  const root = repo(t, { 'node_modules/x.md': '[x](n.md)', 'vendor/y.md': '[y](n.md)', 'docs/z.md': '[z](n.md)' });
-  assert.deepEqual(checkLinks(root, { exclude: ['vendor'] }).map(r => r.file), ['docs/z.md']);
-});
-
 test('インラインコードを含む見出しのIDにコードの中身を残す', t => {
   const root = repo(t, { 'a.md': '## `foo` の設定\n\n[a](#foo-の設定)\n' });
   assert.deepEqual(checkLinks(root), []);
@@ -143,7 +138,8 @@ test('Gitで無視されたファイルと入れ子のnode_modulesを走査し�
   execFileSync('git', ['init', '-q', root]);
   assert.deepEqual(checkLinks(root).map(r => r.file), ['untracked.md']);
   fs.rmSync(path.join(root, '.git'), { recursive: true, force: true });
-  assert.deepEqual(checkLinks(root, { exclude: ['ignored'] }).map(r => r.file), ['untracked.md']);
+  // Git を使えない場合は、無視設定を読まない。
+  assert.deepEqual(checkLinks(root).map(r => r.file), ['ignored/x.md', 'untracked.md']);
 });
 
 test('BOM付きファイルの先頭の見出しを認識する', t => {
@@ -186,7 +182,7 @@ test('三つ以上の文書をたどって戻る循環も報告し、一方向�
 
 test('オプションの値がないときと、不明なオプションは、理由を示して失敗する', () => {
   const script = fileURLToPath(new URL('./check-links.mjs', import.meta.url));
-  for (const [args, message] of [[['--exclude'], /--exclude には値が必要です/], [['--bogus'], /不明なオプション: --bogus/]]) {
+  for (const [args, message] of [[['--one-way'], /--one-way には値が必要です/], [['--bogus'], /不明なオプション: --bogus/]]) {
     const result = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
     assert.equal(result.status, 1);
     assert.match(result.stderr, message);

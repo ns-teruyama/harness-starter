@@ -88,7 +88,7 @@ test('一覧が古いと check が失敗し、build で作り直すと通る', t
   assert.ok(fs.readFileSync(path.join(root, 'docs/requirements/index.md'), 'utf8').includes('まだ要件はない。'));
   assert.ok(fs.readFileSync(path.join(root, 'docs/adr/index.md'), 'utf8').includes('まだ ADR はない。'));
   fs.writeFileSync(path.join(root, config.catalog), `\ufeff${requirement('FR-001')}`.replaceAll('\n', '\r\n'));
-  assert.throws(() => build(root, true), /索引が未更新: index\.md（npm run lists:build/);
+  assert.throws(() => build(root, true), /索引が未更新: index\.md（npm run build/);
   build(root);
   assert.deepEqual(build(root, true), { requirements: 1, adrs: 0 });
 });

@@ -38,7 +38,7 @@ AI エージェントと一緒に、設計から先に進めるソフトウェ�
 - [ ] [開発計画](docs/development/plan.md)：段階の調整（R4 以降の追加など）
 - [ ] [AGENTS.md](AGENTS.md) の「このプロジェクト固有の指示」
 - [ ] `LICENSE`：ライセンスの種類（既定は MIT）と著作者
-- [ ] 必要なら、課題 ID の接頭辞や表示名（`scripts/issues.mjs` 冒頭の `config`）
+- [ ] 必要なら、課題 ID の接頭辞（`scripts/issues.mjs` 冒頭の `config`）
 
 ## 文書の地図
 
@@ -64,15 +64,13 @@ AI エージェントと一緒に、設計から先に進めるソフトウェ�
 | --- | --- |
 | `npm run check` | 補助スクリプトの単体テスト、課題・要件・ADR の整合検査、Markdown のリンク検証をまとめて実行します |
 | `npm run issues:new -- <種類> <題名>` | 課題を新規作成します。種類と書き方は [開発課題の管理](docs/development/issue-management.md) を参照してください |
-| `npm run issues:build` | 課題を編集した後に、一覧を再生成します |
-| `npm run lists:build` | 要件・ADR を編集した後に、一覧を再生成します |
-| `npm run check:links -- [--exclude <パス>]` | リンク検証だけを実行します。外部 URL は確かめません |
+| `npm run build` | 課題・要件・ADR を編集した後に、一覧を再生成します |
+| `npm run check:links` | リンク検証だけを実行します。外部 URL は確かめません |
 
 `npm run check` は、GitHub Actions（`.github/workflows/check.yml`）でも push とプルリクエストのたびに実行します。
 リンク検証は、GitHub と同じ規則で見出しから ID を作るため、日本語の見出しへのアンカーも確かめられます。
 Git の作業ツリーでは、Git が無視するファイルは検査しません。
 `npm run check` では、`docs/design/` の文書どうしのリンクが循環していないことも確かめます（`--one-way <ディレクトリ>`）。
-入口の文書（README・索引）は、この検査の対象外です。
 
 ## ライセンス
 

@@ -7,7 +7,7 @@
 
 設計文書の分け方は、題材に合わせて決める。
 分けた文書は、ここへ読む順に並べる。
-書く範囲と、文書の間の参照の向きは、[設計と修正の原則](../development/principles.md) に定める。
+書く範囲は [設計と修正の原則](../development/principles.md#設計文書で決める範囲を限る)、文書の間の参照の向きは [執筆・編集ガイドライン](../development/documentation-guidelines.md#役割と配置) に定める。
 
 - [アーキテクチャ](architecture.md)
 

@@ -117,7 +117,7 @@ export function build(root, check = false) {
   const adrDir = path.join(root, config.adrDir);
   const requirements = parseRequirements(readText(catalog));
   const adrs = loadAdrs(adrDir);
-  const options = { marker, isGenerated: name => name === 'index.md', command: 'npm run lists:build' };
+  const options = { marker, isGenerated: name => name === 'index.md', command: 'npm run build' };
   syncGenerated(path.dirname(catalog), new Map([['index.md', requirementsIndex(requirements)]]), options, check);
   syncGenerated(adrDir, new Map([['index.md', adrIndex(adrs)]]), options, check);
   return { requirements: requirements.length, adrs: adrs.length };

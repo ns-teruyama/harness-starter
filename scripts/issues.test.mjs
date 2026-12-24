@@ -7,13 +7,13 @@ import { config, itemPath, serialize, parse, load, indexes, build, create } from
 const BOM = String.fromCharCode(0xfeff);
 
 function fixture(n = 1, overrides = {}) {
-  return { id: `DEV-${String(n).padStart(4, '0')}`, title: '一覧の並び順', kind: 'bug', status: 'open', recorded_on: '2026-11-19', closed_on: null, resolution: null, duplicate_of: null, depends_on: [], ...overrides };
+  return { id: `DEV-${String(n).padStart(4, '0')}`, title: '一覧の並び順', kind: 'bug', status: 'open', recorded_on: '2026-11-19', closed_on: null, resolution: null, depends_on: [], ...overrides };
 }
 // hold を渡すと「保留」の節を加える。
 // 未着手の課題は確認結果を持たない。
 function body(meta, { action = '並び順の決まりに従う。', result = meta.status === 'open' ? '未実施。' : '並び順を確認した。', hold } = {}) {
   const held = hold === undefined ? '' : `\n## 保留\n\n${hold}\n`;
-  return `# ${meta.id} ${meta.title}\n\n## 課題\n\n並び順を確認する。\n\n## 完了条件\n\n登録日の新しい順に並ぶ。\n\n## 判断・対応内容\n\n${action}\n\n## 確認結果\n\n${result}\n${held}`;
+  return `# ${meta.title}\n\n## 課題\n\n並び順を確認する。\n\n## 完了条件\n\n登録日の新しい順に並ぶ。\n\n## 判断・対応内容\n\n${action}\n\n## 確認結果\n\n${result}\n${held}`;
 }
 const text = (meta, options) => serialize(meta, body(meta, options));
 function temp(t) {
@@ -40,47 +40,47 @@ test('どのIDも items の直下の安定したパスへ対応させる', () =>
 
 test('LFとCRLFで同じ課題を読み込み、メタデータ不足・未知キーを受け付けない', () => {
   const source = text(fixture());
-  assert.deepEqual(parse(source, 'test'), parse(source.replaceAll('\n', '\r\n'), 'test'));
-  assert.throws(() => parse('# DEV-0001 メタデータなし', 'test'), /メタデータ/);
-  assert.throws(() => parse(source.replace('---\n', '---\nunknown: null\n'), 'test'), /フィールド/);
-  assert.throws(() => parse(source.replace('status: "open"', 'status: "open"\nstatus: "closed"'), 'test'), /フィールド/);
-  assert.throws(() => parse(source.replace('duplicate_of: null\n', ''), 'test'), /必須フィールド/);
+  assert.deepEqual(parse(source, 'DEV-0001.md'), parse(source.replaceAll('\n', '\r\n'), 'DEV-0001.md'));
+  assert.throws(() => parse('# メタデータなし', 'DEV-0001.md'), /メタデータ/);
+  assert.throws(() => parse(source.replace('---\n', '---\nunknown: null\n'), 'DEV-0001.md'), /フィールド/);
+  assert.throws(() => parse(source.replace('status: "open"', 'status: "open"\nstatus: "closed"'), 'DEV-0001.md'), /フィールド/);
+  assert.throws(() => parse(source.replace('resolution: null\n', ''), 'DEV-0001.md'), /必須フィールド/);
 });
 
-test('種類・状態・日付・完了・重複先の組み合わせを検証する', () => {
-  for (const overrides of [{ status: 'done' }, { recorded_on: '2026-02-30' }, { closed_on: '2026-11-19' }, { status: 'closed', closed_on: '2026-11-18', resolution: 'resolved' }, { duplicate_of: 'DEV-0002' }]) {
-    assert.throws(() => parse(text(fixture(1, overrides)), 'test'));
+test('種類・状態・日付・完了の組み合わせを検証する', () => {
+  for (const overrides of [{ status: 'done' }, { recorded_on: '2026-02-30' }, { closed_on: '2026-11-19' }, { status: 'closed', closed_on: '2026-11-18', resolution: 'resolved' }, { kind: 'enhancement' }, { status: 'closed', closed_on: '2026-11-19', resolution: 'duplicate' }]) {
+    assert.throws(() => parse(text(fixture(1, overrides)), 'DEV-0001.md'));
   }
 });
 
 test('保留の節は、保留中の課題だけが内容つきで持つ', () => {
   const held = fixture(1, { status: 'deferred' });
-  assert.throws(() => parse(text(held), 'test'), /保留/);
-  assert.throws(() => parse(text(held, { hold: '' }), 'test'), /保留/);
-  assert.equal(parse(text(held, { hold: '理由：回答待ち。影響：一覧の表示。解消条件：回答の受領。' }), 'test').status, 'deferred');
-  assert.throws(() => parse(text(fixture(), { hold: '理由：回答待ち。' }), 'test'), /保留/);
+  assert.throws(() => parse(text(held), 'DEV-0001.md'), /保留/);
+  assert.throws(() => parse(text(held, { hold: '' }), 'DEV-0001.md'), /保留/);
+  assert.equal(parse(text(held, { hold: '理由：回答待ち。影響：一覧の表示。解消条件：回答の受領。' }), 'DEV-0001.md').status, 'deferred');
+  assert.throws(() => parse(text(fixture(), { hold: '理由：回答待ち。' }), 'DEV-0001.md'), /保留/);
 });
 
 test('解決で完了する課題は、確認結果を必須とする', () => {
   const closed = fixture(1, closedAs('resolved'));
   for (const result of ['未実施。', '未確認。', '']) {
-    assert.throws(() => parse(text(closed, { result }), 'test'), /完了根拠/);
+    assert.throws(() => parse(text(closed, { result }), 'DEV-0001.md'), /完了根拠/);
   }
-  assert.equal(parse(text(closed), 'test').status, 'closed');
+  assert.equal(parse(text(closed), 'DEV-0001.md').status, 'closed');
 });
 
 test('確認結果を書いた課題は、未着手のままにできない', () => {
-  assert.throws(() => parse(text(fixture(), { result: '試験が通った。' }), 'test'), /未着手/);
-  assert.equal(parse(text(fixture(1, { status: 'in_progress' }), { result: '試験が通った。' }), 'test').status, 'in_progress');
+  assert.throws(() => parse(text(fixture(), { result: '試験が通った。' }), 'DEV-0001.md'), /未着手/);
+  assert.equal(parse(text(fixture(1, { status: 'in_progress' }), { result: '試験が通った。' }), 'DEV-0001.md').status, 'in_progress');
 });
 
-test('重複・対応しないで完了する課題は、確認結果ではなく理由の記録を必須とする', () => {
+test('対応しないで完了する課題は、確認結果ではなく理由の記録を必須とする', () => {
   const dropped = fixture(1, closedAs('not_planned'));
-  assert.equal(parse(text(dropped, { action: '方針の変更により対応しない。', result: '未実施。' }), 'test').status, 'closed');
-  assert.throws(() => parse(text(dropped, { action: '未着手。', result: '未実施。' }), 'test'), /判断・対応内容/);
+  assert.equal(parse(text(dropped, { action: '方針の変更により対応しない。', result: '未実施。' }), 'DEV-0001.md').status, 'closed');
+  assert.throws(() => parse(text(dropped, { action: '未着手。', result: '未実施。' }), 'DEV-0001.md'), /判断・対応内容/);
   const resolved = fixture(1, closedAs('resolved'));
-  assert.throws(() => parse(text(resolved, { action: '未着手。' }), 'test'), /判断・対応内容/);
-  assert.throws(() => parse(text(resolved, { action: '未着手。\n\n後で書く。' }), 'test'), /判断・対応内容/);
+  assert.throws(() => parse(text(resolved, { action: '未着手。' }), 'DEV-0001.md'), /判断・対応内容/);
+  assert.throws(() => parse(text(resolved, { action: '未着手。\n\n後で書く。' }), 'DEV-0001.md'), /判断・対応内容/);
 });
 
 test('ひな形の案内文を残したままの課題は、完了にできない', t => {
@@ -90,23 +90,23 @@ test('ひな形の案内文を残したままの課題は、完了にできな�
   const closed = source.replace('status: "open"', 'status: "closed"')
     .replace('closed_on: null', `closed_on: "${/recorded_on: "([^"]+)"/.exec(source)[1]}"`)
     .replace('resolution: null', 'resolution: "resolved"').replace('未着手。', '直した。').replace('未実施。', '確かめた。');
-  assert.throws(() => parse(closed, 'test'), /課題が未記入/);
+  assert.throws(() => parse(closed, 'DEV-0001.md'), /課題が未記入/);
   const described = closed.replace(/問題・背景・対象範囲を記入する。\n.*\n/, '並び順が逆になる。\n');
-  assert.throws(() => parse(described, 'test'), /完了条件が未記入/);
-  assert.equal(parse(described.replace('- 完了を判断できる条件を記入する。', '- 新しい順に並ぶ。'), 'test').status, 'closed');
+  assert.throws(() => parse(described, 'DEV-0001.md'), /完了条件が未記入/);
+  assert.equal(parse(described.replace('- 完了を判断できる条件を記入する。', '- 新しい順に並ぶ。'), 'DEV-0001.md').status, 'closed');
 });
 
-test('未完了一覧は登録日を示し、完了一覧は重複先へリンクする', () => {
+test('未完了一覧は登録日を示し、完了一覧は完了理由と完了日を示す', () => {
   const result = indexes([
     fixture(1, { recorded_on: '2026-10-01' }),
-    fixture(2, closedAs('duplicate', { duplicate_of: 'DEV-0001' })),
+    fixture(2, closedAs('not_planned')),
     fixture(3, closedAs('resolved')),
   ]);
   assert.match(result.get('index.md'), /\| ID \| 課題 \| 種類 \| 登録日 \|\n/);
   assert.match(result.get('index.md'), /\| 不具合 \| 2026-10-01 \|/);
   const closed = result.get('closed-2026.md');
   assert.match(closed, /\| ID \| 課題 \| 種類 \| 完了理由 \| 完了日 \|\n/);
-  assert.match(closed, /\| 重複（\[DEV-0001\]\(items\/DEV-0001\.md\)） \| 2026-11-19 \|/);
+  assert.match(closed, /\| 対応しない \| 2026-11-19 \|/);
   assert.match(closed, /\| 解決 \| 2026-11-19 \|/);
   assert.match(closed, /\[未完了一覧へ戻る\]\(index\.md\)/);
 });
@@ -143,7 +143,7 @@ test('新規課題は登録日を持ち、不具合には再現手順と版の�
 });
 
 test('JSONではない値は、ファイル名と行を示して拒否する', () => {
-  assert.throws(() => parse(text(fixture()).replace('status: "open"', 'status: open'), 'a.md'), /a\.md: status: open/);
+  assert.throws(() => parse(text(fixture()).replace('status: "open"', 'status: open'), 'DEV-0001.md'), /DEV-0001\.md: status: open/);
 });
 
 test('items 以外に置いた課題を見落とさない', t => {
@@ -181,13 +181,20 @@ test('手書きファイルが生成先にあると変更前に中止する', t 
   assert.ok(!fs.existsSync(path.join(root, 'closed-2026.md')));
 });
 
-test('不存在の重複先・誤った配置を拒否する', t => {
-  const root = temp(t); put(root, fixture(1));
-  put(root, fixture(2, closedAs('duplicate', { duplicate_of: 'DEV-0003' })));
-  assert.throws(() => load(root), /重複先が存在/);
-  const p = put(root, fixture(2));
-  fs.renameSync(p, path.join(path.dirname(p), 'DEV-0003.md'));
-  assert.throws(() => load(root), /保存先/);
+test('課題の ID として読めないファイル名を拒否する', t => {
+  const root = temp(t); const p = put(root, fixture(1));
+  for (const name of ['DEV-1.md', 'memo.md', 'DEV-0002.txt']) {
+    const moved = path.join(path.dirname(p), name);
+    fs.renameSync(p, moved);
+    assert.throws(() => load(root), new RegExp(name.replace('.', '\\.')));
+    fs.renameSync(moved, p);
+  }
+});
+
+test('ファイル名を変えるだけで、番号を振り直せる', t => {
+  const root = temp(t); const p = put(root, fixture(2));
+  fs.renameSync(p, path.join(path.dirname(p), 'DEV-0007.md'));
+  assert.deepEqual(load(root).map(i => [i.id, i.title]), [['DEV-0007', '一覧の並び順']]);
 });
 
 test('新規課題は最大番号の次を採番し、既存の課題を変えない', t => {
@@ -213,20 +220,9 @@ test('接頭辞を変えても採番・パス・検査が成り立つ', t => {
   assert.ok(fs.readFileSync(path.join(root, 'index.md'), 'utf8').includes('[TASK-0001]'));
 });
 
-test('configで変えられるのは接頭辞と表示だけで、必須節は固定する', t => {
-  assert.equal(Object.hasOwn(config, 'sections'), false);
-  const root = temp(t); const original = { ...config.kinds }; const title = config.indexTitle;
-  config.kinds.bug = 'バグ'; config.indexTitle = '課題';
-  t.after(() => { Object.assign(config.kinds, original); config.indexTitle = title; });
-  create(root, 'bug', 'x');
-  assert.equal(build(root, true), 1);
-  const index = fs.readFileSync(path.join(root, 'index.md'), 'utf8');
-  assert.ok(index.includes('# 課題：未完了') && index.includes('| バグ |'));
-});
-
 test('BOM付きの課題ファイルを読み込む', () => {
   const source = text(fixture());
-  assert.deepEqual(parse(BOM + source, 'test'), parse(source, 'test'));
+  assert.deepEqual(parse(BOM + source, 'DEV-0001.md'), parse(source, 'DEV-0001.md'));
 });
 
 test('生成一覧から README と管理ルールへ、課題フォルダーの位置に応じた相対リンクを張る', () => {
@@ -246,9 +242,9 @@ test('作業を種類として登録でき、ひな形は要件と成果物の�
 });
 
 test('先行課題は、重複のない自分以外の課題IDの配列で指定する', () => {
-  assert.deepEqual(parse(text(fixture(2, { depends_on: ['DEV-0001'] })), 'test').depends_on, ['DEV-0001']);
+  assert.deepEqual(parse(text(fixture(2, { depends_on: ['DEV-0001'] })), 'DEV-0002.md').depends_on, ['DEV-0001']);
   for (const depends_on of [null, 'DEV-0001', ['DEV-1'], ['DEV-0002'], ['DEV-0001', 'DEV-0001']]) {
-    assert.throws(() => parse(text(fixture(2, { depends_on })), 'test'), /先行課題が不正/);
+    assert.throws(() => parse(text(fixture(2, { depends_on })), 'DEV-0002.md'), /先行課題が不正/);
   }
 });
 
@@ -319,10 +315,8 @@ test('未完了の課題は、解決せずに閉じた課題を先行課題に�
   const root = temp(t);
   put(root, fixture(1));
   put(root, fixture(3, { depends_on: ['DEV-0002'] }));
-  for (const closed of [closedAs('not_planned'), closedAs('duplicate', { duplicate_of: 'DEV-0001' })]) {
-    put(root, fixture(2, closed));
-    assert.throws(() => load(root), /DEV-0003 → DEV-0002/);
-  }
+  put(root, fixture(2, closedAs('not_planned')));
+  assert.throws(() => load(root), /DEV-0003 → DEV-0002/);
   // 完了した課題の先行課題は、記録として残す。
   put(root, fixture(3, closedAs('resolved', { depends_on: ['DEV-0002'] })));
   assert.equal(load(root).length, 3);
@@ -335,9 +329,9 @@ test('コードブロックの中の見出しを、本文の節と読み違え�
   const quoted = '例を示す。\n\n```md\n## 確認結果\n\n例の文。\n\n## 保留\n\n例の文。\n```';
   const open = fixture();
   const source = text(open).replace('並び順を確認する。', () => quoted);
-  assert.equal(parse(source, 'test').status, 'open');
+  assert.equal(parse(source, 'DEV-0001.md').status, 'open');
   // コードブロックの中にしかない節は、必須節として認めない。
-  assert.throws(() => parse(source.replace(/\n## 確認結果\n\n未実施。\n/, '\n'), 'test'), /必須節がありません: test: 確認結果/);
+  assert.throws(() => parse(source.replace(/\n## 確認結果\n\n未実施。\n/, '\n'), 'DEV-0001.md'), /必須節がありません: DEV-0001\.md: 確認結果/);
   // 1行で閉じるコードは、コードブロックの始まりではない。
-  assert.equal(parse(text(open).replace('並び順を確認する。', '```issues:new``` を使う。'), 'test').status, 'open');
+  assert.equal(parse(text(open).replace('並び順を確認する。', '```issues:new``` を使う。'), 'DEV-0001.md').status, 'open');
 });

@@ -1,5 +1,5 @@
 // Markdown の相対リンクと見出しアンカーを検証する。Node.js の標準機能だけを使う。
-// 使い方: node scripts/check-links.mjs [root] [--exclude <path>]... [--one-way <dir>]...
+// 使い方: node scripts/check-links.mjs [root] [--one-way <dir>]...
 // root はリポジトリのルート（既定はカレントディレクトリ）。root の外を指すリンクは問題として報告する。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -176,11 +176,10 @@ function walkMarkdownFiles(root) {
   return out;
 }
 
-function markdownFiles(root, exclude) {
+function markdownFiles(root) {
   const files = gitMarkdownFiles(root) ?? walkMarkdownFiles(root);
   return files
     .filter(f => !f.split('/').some(part => SKIP_DIRS.has(part)))
-    .filter(f => !exclude.some(x => f === x || f.startsWith(`${x}/`)))
     .sort();
 }
 
@@ -221,11 +220,10 @@ export function checkLinks(root, options = {}) {
 function run(root, options) {
   root = path.resolve(root);
   const clean = x => toPosix(x).replace(/^\.\/|\/+$/g, '');
-  const exclude = (options.exclude ?? []).map(clean);
   const oneWay = (options.oneWay ?? []).map(clean);
   const isOneWay = f => f.toLowerCase().endsWith('.md') && !isEntry(f) && oneWay.some(d => f.startsWith(`${d}/`));
   const firstLinks = new Map(); // 「リンク元 → リンク先」ごとの、最初のリンク
-  const files = markdownFiles(root, exclude);
+  const files = markdownFiles(root);
   const scans = new Map(files.map(f => [f, scanMarkdown(fs.readFileSync(path.join(root, f), 'utf8'))]));
   const cache = new Map();
   const anchorsOf = rel => {
@@ -287,20 +285,19 @@ function run(root, options) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  const exclude = [];
   const oneWay = [];
   let root = '.';
   try {
     for (let i = 0; i < args.length; i++) {
       const arg = args[i];
-      if (arg === '--exclude' || arg === '--one-way') {
+      if (arg === '--one-way') {
         const value = args[++i];
         if (value === undefined) throw new Error(`${arg} には値が必要です`);
-        (arg === '--exclude' ? exclude : oneWay).push(value);
+        oneWay.push(value);
       } else if (arg.startsWith('--')) throw new Error(`不明なオプション: ${arg}`);
       else root = arg;
     }
-    const { problems, files, links } = run(root, { exclude, oneWay });
+    const { problems, files, links } = run(root, { oneWay });
     for (const p of problems) console.error(`${p.file}:${p.line}: ${p.reason}: ${p.target}`);
     if (problems.length) {
       console.error(`リンク検証: ${files}ファイル、${links}件、問題${problems.length}件`);
