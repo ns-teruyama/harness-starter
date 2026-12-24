@@ -33,10 +33,8 @@ function put(root, meta, options) {
 }
 const closedAs = (resolution, overrides = {}) => ({ status: 'closed', closed_on: '2026-11-19', resolution, ...overrides });
 
-test('IDの100件境界と4桁を超える番号を安定したパスへ対応させる', () => {
-  for (const [id, bucket] of [['DEV-0001', '0001-0100'], ['DEV-0100', '0001-0100'], ['DEV-0101', '0101-0200'], ['DEV-10000', '9901-10000'], ['DEV-10001', '10001-10100']]) {
-    assert.equal(itemPath(id), `${bucket}/${id}.md`);
-  }
+test('どのIDも items の直下の安定したパスへ対応させる', () => {
+  for (const id of ['DEV-0001', 'DEV-0101', 'DEV-10000']) assert.equal(itemPath(id), `items/${id}.md`);
   for (const id of ['DEV-0000', 'DEV-1', 'DEV-00001', '../DEV-0001', 'DEV-9007199254740992']) assert.throws(() => itemPath(id));
 });
 
@@ -104,11 +102,11 @@ test('未完了一覧は登録日を示し、完了一覧は重複先へリン�
     fixture(2, closedAs('duplicate', { duplicate_of: 'DEV-0001' })),
     fixture(3, closedAs('resolved')),
   ]);
-  assert.match(result.get('index.md'), /\| ID \| 課題 \| 種類 \| 状態 \| 先行（未完了） \| 登録日 \|/);
-  assert.match(result.get('index.md'), /\| 不具合 \| 未着手 \|  \| 2026-10-01 \|/);
+  assert.match(result.get('index.md'), /\| ID \| 課題 \| 種類 \| 登録日 \|\n/);
+  assert.match(result.get('index.md'), /\| 不具合 \| 2026-10-01 \|/);
   const closed = result.get('closed-2026.md');
   assert.match(closed, /\| ID \| 課題 \| 種類 \| 完了理由 \| 完了日 \|\n/);
-  assert.match(closed, /\| 重複（\[DEV-0001\]\(0001-0100\/DEV-0001\.md\)） \| 2026-11-19 \|/);
+  assert.match(closed, /\| 重複（\[DEV-0001\]\(items\/DEV-0001\.md\)） \| 2026-11-19 \|/);
   assert.match(closed, /\| 解決 \| 2026-11-19 \|/);
   assert.match(closed, /\[未完了一覧へ戻る\]\(index\.md\)/);
 });
@@ -121,9 +119,9 @@ test('完了年ごとの一覧へは未完了一覧から新しい年の順に�
     fixture(4, closedAs('resolved', { closed_on: '2027-01-05' })),
   ]);
   assert.deepEqual([...result.keys()], ['index.md', 'closed-2027.md', 'closed-2026.md']);
-  assert.match(result.get('index.md'), /\n完了3件。\[2027年\]\(closed-2027\.md\)（1件）・\[2026年\]\(closed-2026\.md\)（2件）\n/);
+  assert.match(result.get('index.md'), /\n完了した課題：\[2027年\]\(closed-2027\.md\)・\[2026年\]\(closed-2026\.md\)\n/);
   assert.deepEqual([...indexes([fixture(1)]).keys()], ['index.md']);
-  assert.match(indexes([fixture(1)]).get('index.md'), /\n完了0件。\n/);
+  assert.ok(!indexes([fixture(1)]).get('index.md').includes('完了した課題'));
 });
 
 test('完了一覧は完了日の新しい順に並べ、同じ日は桁数が違っても番号の順にする', () => {
@@ -148,11 +146,17 @@ test('JSONではない値は、ファイル名と行を示して拒否する', (
   assert.throws(() => parse(text(fixture()).replace('status: "open"', 'status: open'), 'a.md'), /a\.md: status: open/);
 });
 
-test('100件単位のディレクトリ以外に置いた課題を見落とさない', t => {
+test('items 以外に置いた課題を見落とさない', t => {
   const root = temp(t); const p = put(root, fixture());
-  fs.mkdirSync(path.join(root, 'misc'));
-  fs.copyFileSync(p, path.join(root, 'misc', 'DEV-0002.md'));
-  assert.throws(() => load(root), /misc/);
+  for (const dir of ['misc', '0001-0100']) {
+    fs.mkdirSync(path.join(root, dir));
+    fs.copyFileSync(p, path.join(root, dir, 'DEV-0002.md'));
+    assert.throws(() => load(root), new RegExp(`items/ .*${dir}`));
+    fs.rmSync(path.join(root, dir), { recursive: true });
+  }
+  fs.mkdirSync(path.join(root, 'items', 'sub'));
+  fs.renameSync(p, path.join(root, 'items', 'sub', 'DEV-0001.md'));
+  assert.throws(() => load(root), /保存先/);
 });
 
 test('完了と再開で個別ファイルを移動せず、古い生成ページだけを除く', t => {
@@ -186,9 +190,9 @@ test('不存在の重複先・誤った配置を拒否する', t => {
   assert.throws(() => load(root), /保存先/);
 });
 
-test('新規課題は最大番号の次を採番し、100件境界で新しいディレクトリを使う', t => {
+test('新規課題は最大番号の次を採番し、既存の課題を変えない', t => {
   const root = temp(t); const p = put(root, fixture(100)); const before = fs.readFileSync(p, 'utf8');
-  assert.equal(create(root, 'bug', '並び順の不具合'), '0101-0200/DEV-0101.md');
+  assert.equal(create(root, 'bug', '並び順の不具合'), 'items/DEV-0101.md');
   assert.equal(fs.readFileSync(p, 'utf8'), before);
   assert.equal(build(root, true), 2);
 });
@@ -204,7 +208,7 @@ test('課題0件でbuildとcheckが成功する', t => {
 test('接頭辞を変えても採番・パス・検査が成り立つ', t => {
   const root = temp(t); const original = config.prefix;
   config.prefix = 'TASK'; t.after(() => { config.prefix = original; });
-  assert.equal(create(root, 'bug', 'x'), '0001-0100/TASK-0001.md');
+  assert.equal(create(root, 'bug', 'x'), 'items/TASK-0001.md');
   assert.equal(build(root, true), 1);
   assert.ok(fs.readFileSync(path.join(root, 'index.md'), 'utf8').includes('[TASK-0001]'));
 });
@@ -260,13 +264,69 @@ test('存在しない先行課題と、先行関係の循環を拒否する', t 
   assert.equal(load(root).length, 3);
 });
 
+// 未完了の一覧を、節の見出し → 載っている課題 ID（行の先頭のもの）の対応にする。
+const groupsOf = issues => Object.fromEntries(indexes(issues).get('index.md').split('\n## ').slice(1)
+  .map(part => [part.split('\n')[0], [...part.matchAll(/^\| \[(DEV-\d+)\]/gm)].map(m => m[1])]));
+
+test('未完了一覧は、着手できるかどうかで節を分け、該当のない節を出さない', () => {
+  const issues = [
+    fixture(1, closedAs('resolved')),
+    fixture(2, { status: 'deferred' }),
+    fixture(3, { depends_on: ['DEV-0001', 'DEV-0002'] }),
+    fixture(4, { depends_on: ['DEV-0001'] }),
+    fixture(5, { status: 'in_progress', depends_on: ['DEV-0004'] }),
+  ];
+  assert.deepEqual(Object.entries(groupsOf(issues)), [
+    ['対応中', ['DEV-0005']], ['着手できる', ['DEV-0004']], ['先行課題を待つ', ['DEV-0003']], ['保留', ['DEV-0002']],
+  ]);
+  assert.deepEqual(Object.keys(groupsOf([fixture(1)])), ['着手できる']);
+});
+
 test('未完了一覧は、未完了の先行課題だけをリンクで示す', () => {
   const index = indexes([
     fixture(1, closedAs('resolved')),
     fixture(2),
     fixture(3, { depends_on: ['DEV-0001', 'DEV-0002'], recorded_on: '2026-10-01' }),
-    fixture(4, { depends_on: ['DEV-0001'], recorded_on: '2026-10-02' }),
   ]).get('index.md');
-  assert.match(index, /\| 未着手 \| \[DEV-0002\]\(0001-0100\/DEV-0002\.md\) \| 2026-10-01 \|/);
-  assert.match(index, /\| 未着手 \|  \| 2026-10-02 \|/);
+  assert.match(index, /\| ID \| 課題 \| 種類 \| 先行（未完了） \| 登録日 \|\n/);
+  assert.match(index, /\| 不具合 \| \[DEV-0002\]\(items\/DEV-0002\.md\) \| 2026-10-01 \|/);
+});
+
+test('着手できる課題は、間接的に待つものも含めて待っている未完了の課題が多い順に並べる', () => {
+  assert.deepEqual(groupsOf([
+    fixture(1),
+    fixture(2),
+    fixture(3),
+    // 3 を待つのは 4 と、4 を待つ 5・6。5 と 6 を待つ 7 は1件と数える。
+    fixture(4, { depends_on: ['DEV-0003'] }),
+    fixture(5, { depends_on: ['DEV-0004'] }),
+    fixture(6, { depends_on: ['DEV-0004'] }),
+    fixture(7, { depends_on: ['DEV-0005', 'DEV-0006'] }),
+    // 2 を待つのは 8 だけ。
+    fixture(8, { depends_on: ['DEV-0002'] }),
+    // 完了した 9 の先にある 10・11 は、1 を待っていない。
+    fixture(9, closedAs('resolved', { depends_on: ['DEV-0001'] })),
+    fixture(10, { status: 'in_progress', depends_on: ['DEV-0009'] }),
+    fixture(11, { status: 'in_progress', depends_on: ['DEV-0009'] }),
+  ])['着手できる'], ['DEV-0003', 'DEV-0002', 'DEV-0001']);
+});
+
+test('生成一覧は、並行した変更の統合で誤りやすい件数を載せない', () => {
+  for (const page of indexes([fixture(1), fixture(2, closedAs('resolved'))]).values()) assert.doesNotMatch(page, /\d件/);
+});
+
+test('未完了の課題は、解決せずに閉じた課題を先行課題にできない', t => {
+  const root = temp(t);
+  put(root, fixture(1));
+  put(root, fixture(3, { depends_on: ['DEV-0002'] }));
+  for (const closed of [closedAs('not_planned'), closedAs('duplicate', { duplicate_of: 'DEV-0001' })]) {
+    put(root, fixture(2, closed));
+    assert.throws(() => load(root), /DEV-0003 → DEV-0002/);
+  }
+  // 完了した課題の先行課題は、記録として残す。
+  put(root, fixture(3, closedAs('resolved', { depends_on: ['DEV-0002'] })));
+  assert.equal(load(root).length, 3);
+  put(root, fixture(3, { depends_on: ['DEV-0002'] }));
+  put(root, fixture(2, closedAs('resolved')));
+  assert.equal(load(root).length, 3);
 });

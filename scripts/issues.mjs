@@ -9,7 +9,8 @@ export const config = {
   prefix: 'DEV',
   indexTitle: '開発課題',
   kinds: { decision: '設計判断', verification: '調査・検証', bug: '不具合', enhancement: '改善', task: '作業' },
-  statuses: { open: '未着手', in_progress: '対応中', deferred: '保留', closed: '完了' },
+  // 未完了の一覧の節。この順に並べる。
+  groups: { in_progress: '対応中', ready: '着手できる', waiting: '先行課題を待つ', deferred: '保留' },
   resolutions: { resolved: '解決', duplicate: '重複', not_planned: '対応しない' },
   // 以下のパスはリポジトリのルートからの相対パス。
   dir: 'docs/development/issues',
@@ -17,8 +18,10 @@ export const config = {
   rulesLink: 'docs/development/issue-management.md',
 };
 const kinds = config.kinds;
-const statuses = config.statuses;
 const resolutions = config.resolutions;
+const statuses = ['open', 'in_progress', 'deferred', 'closed'];
+// 課題ファイルをすべて置く、課題フォルダーの中のディレクトリ。
+const itemsDir = 'items';
 
 // 本文の必須節と、未記入を表す文言。先頭をひな形の初期値に使い、完了した課題がこの文言で始まっていないかを検査する。
 const sections = {
@@ -59,15 +62,13 @@ function files(dir) {
   });
 }
 
-// ID から、課題フォルダー内の保存先（100件単位のディレクトリ/ID.md）を返す。
+// ID から、課題フォルダー内の保存先を返す。状態が変わっても保存先は変わらない。
 export function itemPath(id) {
   const match = idPattern().exec(id);
   assert(match, `不正なID: ${id}`);
   const n = Number(match[1]);
   assert(Number.isSafeInteger(n) && n > 0 && id === formatId(n), `不正なID: ${id}`);
-  const start = Math.floor((n - 1) / 100) * 100 + 1;
-  const bucket = `${String(start).padStart(4, '0')}-${String(start + 99).padStart(4, '0')}`;
-  return `${bucket}/${id}.md`;
+  return `${itemsDir}/${id}.md`;
 }
 
 function validDate(value) {
@@ -106,7 +107,7 @@ function readFields(block, filename) {
 function checkFields(meta, filename) {
   itemPath(meta.id);
   assert(isLine(meta.title), `題名が不正: ${filename}`);
-  assert(Object.hasOwn(kinds, meta.kind) && Object.hasOwn(statuses, meta.status), `種類・状態が不正: ${filename}`);
+  assert(Object.hasOwn(kinds, meta.kind) && statuses.includes(meta.status), `種類・状態が不正: ${filename}`);
   assert(validDate(meta.recorded_on), `登録日が不正: ${filename}`);
 
   // 完了した課題だけが、完了日と完了理由を持つ。
@@ -176,13 +177,11 @@ export function load(root) {
   const entries = fs.readdirSync(root, { withFileTypes: true });
   // 読み込まない場所に置かれた課題を見落とさないよう、想定外の項目は拒否する。
   for (const e of entries) {
-    const known = e.name.startsWith('.') || generated(e.name) || /^\d+-\d+$/.test(e.name);
-    assert(known, `課題はIDの100件単位のディレクトリへ配置してください: ${e.name}`);
+    const known = e.name.startsWith('.') || generated(e.name) || e.name === itemsDir;
+    assert(known, `課題は ${itemsDir}/ へ配置してください: ${e.name}`);
+    assert(e.name !== itemsDir || (e.isDirectory() && !e.isSymbolicLink()), `課題の配置が不正: ${e.name}`);
   }
-  const paths = entries.filter(e => /^\d+-\d+$/.test(e.name)).flatMap(e => {
-    assert(e.isDirectory() && !e.isSymbolicLink(), `課題の配置が不正: ${e.name}`);
-    return files(path.join(root, e.name));
-  });
+  const paths = files(path.join(root, itemsDir));
   const issues = paths.map(p => {
     assert(p.endsWith('.md'), `課題以外のファイル: ${p}`);
     const issue = parse(fs.readFileSync(p, 'utf8'), p);
@@ -190,18 +189,23 @@ export function load(root) {
     return issue;
   }).sort((a, b) => idNumber(a.id) - idNumber(b.id));
 
-  const ids = new Set();
+  const byId = new Map();
   for (const issue of issues) {
-    assert(!ids.has(issue.id), `ID重複: ${issue.id}`);
-    ids.add(issue.id);
+    assert(!byId.has(issue.id), `ID重複: ${issue.id}`);
+    byId.set(issue.id, issue);
   }
   for (const issue of issues) {
-    if (issue.duplicate_of) assert(ids.has(issue.duplicate_of), `重複先が存在しません: ${issue.id}`);
-    assert(issue.depends_on.every(id => ids.has(id)), `先行課題が存在しません: ${issue.id}`);
+    if (issue.duplicate_of) assert(byId.has(issue.duplicate_of), `重複先が存在しません: ${issue.id}`);
+    for (const id of issue.depends_on) {
+      assert(byId.has(id), `先行課題が存在しません: ${issue.id}`);
+      // 解決せずに閉じた課題を完了とみなすと、成果物がないまま着手できるように見える。
+      const { status, resolution } = byId.get(id);
+      assert(issue.status === 'closed' || status !== 'closed' || resolution === 'resolved',
+        `先行課題が解決せずに閉じています。重複先へ付け替えるか、外してください: ${issue.id} → ${id}`);
+    }
   }
 
   // 先行関係をたどって自分へ戻る課題があれば、どれも着手できないので拒否する。
-  const byId = new Map(issues.map(i => [i.id, i]));
   const done = new Set();
   const visit = (id, trail) => {
     if (done.has(id)) return;
@@ -228,47 +232,67 @@ function fromRoot(target) {
   return path.posix.relative(config.dir, target);
 }
 
-// open は未完了の課題 ID の集合。未完了の一覧で、まだ終わっていない先行課題を示すのに使う。
-function table(list, closed, open) {
-  if (!list.length) return '該当する課題はありません。';
-  const header = closed ? ['ID', '課題', '種類', '完了理由', '完了日'] : ['ID', '課題', '種類', '状態', '先行（未完了）', '登録日'];
-  const reason = i => resolutions[i.resolution] + (i.duplicate_of ? `（${link(i.duplicate_of)}）` : '');
-  const waiting = i => i.depends_on.filter(id => open.has(id)).map(link).join('、');
-  const rows = list.map(i => [
-    link(i.id),
-    escapeCell(i.title),
-    kinds[i.kind],
-    ...(closed ? [reason(i), i.closed_on] : [statuses[i.status], waiting(i), i.recorded_on]),
-  ]);
+// 課題の表。columns は、ID・課題・種類に続ける列の [見出し, 値を返す関数] の配列。
+function table(list, columns) {
+  const header = ['ID', '課題', '種類', ...columns.map(([name]) => name)];
+  const rows = list.map(i => [link(i.id), escapeCell(i.title), kinds[i.kind], ...columns.map(([, value]) => value(i))]);
   return [header, header.map(() => '---'), ...rows].map(cells => `| ${cells.join(' | ')} |`).join('\n');
 }
 
+// 未完了の課題（active）を、次に着手するものを選べるように節へ分けて並べる。
+function activeSections(active) {
+  const open = new Set(active.map(i => i.id));
+  const waiting = i => i.depends_on.filter(id => open.has(id));
+  const groupOf = i => (i.status !== 'open' ? i.status : waiting(i).length ? 'waiting' : 'ready');
+
+  // その課題の完了を、直接または間接に待っている未完了の課題の数。
+  const followers = new Map(active.map(i => [i.id, []]));
+  for (const i of active) for (const id of waiting(i)) followers.get(id).push(i.id);
+  const waitedBy = id => {
+    const seen = new Set();
+    const queue = [id];
+    while (queue.length) {
+      for (const next of followers.get(queue.pop())) if (!seen.has(next)) { seen.add(next); queue.push(next); }
+    }
+    return seen.size;
+  };
+
+  const recorded = ['登録日', i => i.recorded_on];
+  const blockers = ['先行（未完了）', i => waiting(i).map(link).join('、')];
+  return Object.entries(config.groups).flatMap(([group, label]) => {
+    const list = active.filter(i => groupOf(i) === group);
+    if (!list.length) return [];
+    if (group !== 'ready') return [`## ${label}`, table(list, [blockers, recorded])];
+    const count = new Map(list.map(i => [i.id, waitedBy(i.id)]));
+    list.sort((a, b) => count.get(b.id) - count.get(a.id) || idNumber(a.id) - idNumber(b.id));
+    return [`## ${label}`, '完了を待っている課題が多い順に並べる。', table(list, [recorded])];
+  });
+}
+
 // 生成する一覧を、ファイル名（課題フォルダーの直下）→ 内容の Map で返す。
+// 件数は載せない。並行した変更を統合すると、衝突せずに誤った値が残ることがあるため。
 export function indexes(issues) {
   const out = new Map();
   // 完了の一覧（完了年ごとに1ページ）。新しい年から並べる。
   const closed = issues.filter(i => i.status === 'closed');
+  const reason = i => resolutions[i.resolution] + (i.duplicate_of ? `（${link(i.duplicate_of)}）` : '');
   const years = [...new Set(closed.map(i => i.closed_on.slice(0, 4)))].sort().reverse();
   const yearPages = years.map(year => {
     const list = closed.filter(i => i.closed_on.startsWith(year))
       .sort((a, b) => b.closed_on.localeCompare(a.closed_on) || idNumber(a.id) - idNumber(b.id));
     const content = doc(`${config.indexTitle}：${year}年の完了`, [
       '[未完了一覧へ戻る](index.md)',
-      `${list.length}件。`,
-      table(list, true),
+      table(list, [['完了理由', reason], ['完了日', i => i.closed_on]]),
     ].join('\n\n'));
-    return { name: closedPage(year), content, link: `[${year}年](${closedPage(year)})（${list.length}件）` };
+    return { name: closedPage(year), content, link: `[${year}年](${closedPage(year)})` };
   });
 
   // 未完了の一覧（1ページ）。課題の入口として、完了年ごとの一覧へのリンクも置く。
   const active = issues.filter(i => i.status !== 'closed');
-  const counts = Object.entries(statuses).filter(([key]) => key !== 'closed')
-    .map(([key, label]) => `${label}${active.filter(i => i.status === key).length}件`).join('、');
   out.set('index.md', doc(`${config.indexTitle}：未完了`, [
     `[README](${fromRoot(config.entryLink)})・[管理ルール](${fromRoot(config.rulesLink)})`,
-    `${active.length}件。${counts}。`,
-    `完了${closed.length}件。${yearPages.map(page => page.link).join('・')}`,
-    table(active, false, new Set(active.map(i => i.id))),
+    ...(yearPages.length ? [`完了した課題：${yearPages.map(page => page.link).join('・')}`] : []),
+    ...(active.length ? activeSections(active) : ['該当する課題はありません。']),
   ].join('\n\n')));
   for (const page of yearPages) out.set(page.name, page.content);
   return out;
