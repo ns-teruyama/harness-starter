@@ -330,3 +330,14 @@ test('未完了の課題は、解決せずに閉じた課題を先行課題に�
   put(root, fixture(2, closedAs('resolved')));
   assert.equal(load(root).length, 3);
 });
+
+test('コードブロックの中の見出しを、本文の節と読み違えない', () => {
+  const quoted = '例を示す。\n\n```md\n## 確認結果\n\n例の文。\n\n## 保留\n\n例の文。\n```';
+  const open = fixture();
+  const source = text(open).replace('並び順を確認する。', () => quoted);
+  assert.equal(parse(source, 'test').status, 'open');
+  // コードブロックの中にしかない節は、必須節として認めない。
+  assert.throws(() => parse(source.replace(/\n## 確認結果\n\n未実施。\n/, '\n'), 'test'), /必須節がありません: test: 確認結果/);
+  // 1行で閉じるコードは、コードブロックの始まりではない。
+  assert.equal(parse(text(open).replace('並び順を確認する。', '```issues:new``` を使う。'), 'test').status, 'open');
+});

@@ -5,8 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-const BOM = String.fromCharCode(0xfeff);
-const stripBom = s => (s.startsWith(BOM) ? s.slice(1) : s);
+import { closesFence, openFence, stripBom } from './lib.mjs';
 
 // GitHub（github-slugger 2.0.0）と同じ規則で見出しから ID を作る。
 export function slug(text) {
@@ -49,7 +48,6 @@ export function headingText(raw) {
   return text.trim();
 }
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const ATX = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/;
 const SETEXT = /^ {0,3}(=+|-+)[ \t]*$/;
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])(?:\s|$)/;
@@ -107,8 +105,7 @@ function scanMarkdown(text) {
   lines.forEach((raw, index) => {
     const line = index + 1;
     if (fence) {
-      // 閉じるフェンスは、開始と同じ記号で、開始以上の長さを持つ行。
-      if (new RegExp(`^ {0,3}${fence[0]}{${fence.length},}\\s*$`).test(raw)) fence = null;
+      if (closesFence(raw, fence)) fence = null;
       return;
     }
     let text = raw;
@@ -118,8 +115,8 @@ function scanMarkdown(text) {
       text = blank(text.slice(0, end + 3)) + text.slice(end + 3);
       inComment = false;
     }
-    const open = FENCE.exec(text);
-    if (open) { fence = open[1]; previous = ''; return; }
+    fence = openFence(text);
+    if (fence) { previous = ''; return; }
     const isBlank = text.trim() === '';
     if (/^(?: {4}|\t)/.test(text) && !isBlank && !inList && (previous.trim() === '' || inIndentedCode)) {
       inIndentedCode = true;

@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assert, markdownTable, section, stripBom, syncGenerated } from './lib.mjs';
 
 // プロジェクトに合わせて変える値はここに集める。
 export const config = {
@@ -39,18 +40,12 @@ const keys = ['id', 'title', 'kind', 'status', 'recorded_on', 'closed_on', 'reso
 const closedPage = year => `closed-${year}.md`;
 const generated = name => name === 'index.md' || /^closed-\d{4}\.md$/.test(name);
 
-const BOM = String.fromCharCode(0xfeff);
-const stripBom = s => (s.startsWith(BOM) ? s.slice(1) : s);
 const escapeRegExp = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const idPattern = () => new RegExp(`^${escapeRegExp(config.prefix)}-(\\d{4,})$`);
 const idNumber = id => Number(id.slice(config.prefix.length + 1));
 const formatId = n => `${config.prefix}-${String(n).padStart(4, '0')}`;
 // 空ではない1行の文字列か。
 const isLine = v => typeof v === 'string' && v.trim() !== '' && !/[\r\n]/.test(v);
-
-function assert(ok, message) {
-  if (!ok) throw new Error(message);
-}
 
 // dir 配下のファイルを再帰的に列挙する。
 function files(dir) {
@@ -127,12 +122,6 @@ function checkFields(meta, filename) {
   const depsOk = Array.isArray(deps) && deps.every(id => idPattern().test(id) && id !== meta.id)
     && new Set(deps).size === deps.length;
   assert(depsOk, `先行課題が不正: ${filename}`);
-}
-
-// 本文から「## 見出し」の節の内容を返す。節がなければ null。
-function section(body, heading) {
-  const rest = `${body}\n`.split(`\n## ${heading}\n`)[1];
-  return rest === undefined ? null : rest.split('\n## ')[0].trim();
 }
 
 // 本文の題名・必須節と、状態に応じた節の内容を検査する。
@@ -236,7 +225,7 @@ function fromRoot(target) {
 function table(list, columns) {
   const header = ['ID', '課題', '種類', ...columns.map(([name]) => name)];
   const rows = list.map(i => [link(i.id), escapeCell(i.title), kinds[i.kind], ...columns.map(([, value]) => value(i))]);
-  return [header, header.map(() => '---'), ...rows].map(cells => `| ${cells.join(' | ')} |`).join('\n');
+  return markdownTable(header, rows);
 }
 
 // 未完了の課題（active）を、次に着手するものを選べるように節へ分けて並べる。
@@ -301,25 +290,7 @@ export function indexes(issues) {
 // 一覧を再生成する。check が true なら書き換えず、一覧が最新でなければ失敗する。
 export function build(root, check = false) {
   const issues = load(root);
-  const expected = indexes(issues);
-  const exists = name => fs.existsSync(path.join(root, name));
-  const read = name => fs.readFileSync(path.join(root, name), 'utf8');
-
-  // 生成先にあるが、今回の一覧には含まれない古いページ。
-  const stale = fs.readdirSync(root).filter(name => generated(name) && !expected.has(name));
-  for (const name of [...expected.keys(), ...stale]) {
-    if (exists(name)) assert(read(name).startsWith(marker), `手書きファイルを上書きできません: ${name}`);
-  }
-  const changed = [...expected].filter(([name, content]) => !exists(name) || read(name).replaceAll('\r\n', '\n') !== content);
-
-  if (check) {
-    assert(!changed.length && !stale.length, `索引が未更新: ${[...changed.map(([name]) => name), ...stale].join(', ')}`);
-    return issues.length;
-  }
-  for (const [name, content] of changed) {
-    fs.writeFileSync(path.join(root, name), content);
-  }
-  for (const name of stale) fs.unlinkSync(path.join(root, name));
+  syncGenerated(root, indexes(issues), { marker, isGenerated: generated, command: 'npm run issues:build' }, check);
   return issues.length;
 }
 

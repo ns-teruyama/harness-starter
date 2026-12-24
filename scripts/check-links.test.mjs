@@ -84,6 +84,11 @@ test('インデントコードと閉じないフェンスを除外する', t => 
   assert.deepEqual(targets(checkLinks(root)), ['ファイルが存在しません: nope6.md']);
 });
 
+test('1行で閉じるコードを、コードブロックの始まりと読み違えない', t => {
+  const root = repo(t, { 'a.md': '```x``` を使う。\n\n[b](missing.md)\n' });
+  assert.deepEqual(targets(checkLinks(root)), ['ファイルが存在しません: missing.md']);
+});
+
 test('参照定義・山括弧・パーセントエンコードを扱う', t => {
   const root = repo(t, {
     'a.md': '[r]\n\n[r]: b.md#手順\n[bad]: nope.md\n\n[a](<b c.md>) [p](%E6%89%8B.md)\n',
