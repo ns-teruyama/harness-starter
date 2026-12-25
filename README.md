@@ -36,7 +36,7 @@ AI エージェントと一緒に、設計から先に進めるソフトウェ�
 - [ ] [アーキテクチャ](docs/design/architecture.md)：構成要素と責務、依存の向き、採用技術。設計（R1）で決めて書く
 - [ ] [要件と受入条件](docs/requirements/catalog.md)：最初の要件
 - [ ] [開発計画](docs/development/plan.md)：段階の調整（R4 以降の追加など）
-- [ ] [AGENTS.md](AGENTS.md) の「このプロジェクト固有の指示」
+- [ ] [AGENTS.md](AGENTS.md) の「このプロジェクト固有の指示」：エージェントに任せる範囲と、題材に固有の指示
 - [ ] `LICENSE`：ライセンスの種類（既定は MIT）と著作者
 - [ ] 必要なら、課題 ID の接頭辞（`scripts/issues.mjs` 冒頭の `config`）
 
